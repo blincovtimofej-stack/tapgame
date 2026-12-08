@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>💎 Кристальная тапалка</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overscroll-behavior:none}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(circle at 50% 0%,#1a1b4d 0%,#0a0a24 45%,#04040f 100%);
+    color:#fff;overflow:hidden;user-select:none;touch-action:manipulation;
+    -webkit-touch-callout:none;
+  }
+  .game{height:100%;display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:12px 12px 8px;gap:8px;overflow:hidden}
+
+  /* ── Хедер ── */
+  header{text-align:center;position:relative;padding-top:4px;flex-shrink:0}
+  .tools{position:absolute;top:0;right:0;display:flex;gap:8px}
+  .tool{
+    width:34px;height:34px;border-radius:10px;font-size:1rem;cursor:pointer;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#c9bff0;
+    transition:.15s;display:grid;place-items:center;
+  }
+  .tool:active{transform:scale(.9);background:rgba(255,255,255,.15)}
+  .tool.off{opacity:.4}
+  .star-badge{
+    position:absolute;top:4px;left:0;font-size:.78rem;font-weight:800;
+    color:#ffcf7a;background:rgba(255,200,100,.14);
+    border:1px solid rgba(255,200,100,.3);padding:4px 10px;border-radius:10px;
+  }
+  .star-badge[hidden]{display:none}
+
+  .score{
+    font-size:2.6rem;font-weight:900;letter-spacing:-1.5px;line-height:1.05;
+    background:linear-gradient(180deg,#fff,#9ee7ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 18px rgba(100,200,255,.55));
+  }
+  .sub{font-size:.78rem;color:#8ea5d4;margin-top:3px;font-weight:600}
+  .combo-indicator{
+    height:18px;line-height:18px;margin-top:2px;
+    font-size:.82rem;font-weight:800;color:#9ee7ff;
+    text-shadow:0 0 10px rgba(120,200,255,.7);
+    opacity:0;transition:opacity .2s;pointer-events:none;
+  }
+  .combo-indicator.show{opacity:1}
+
+  /* ── Кликер ── */
+  main{flex:1;display:grid;place-items:center;min-height:0;overflow:hidden}
+  .tap-wrap{
+    position:relative;
+    display:grid;place-items:center;
+    padding:14px;
+  }
+
+  /* орбит-контейнер: позиционируется по центру кнопки, всё вращается вокруг */
+  .orbiters{
+    position:absolute;inset:0;
+    pointer-events:none;
+    z-index:0;
+    overflow:visible;
+  }
+  .orbiter{
+    position:absolute;left:50%;top:50%;
+    width:0;height:0;
+    animation:orb-spin var(--dur,10s) linear infinite;
+    pointer-events:none;
+  }
+  @keyframes orb-spin{
+    from{ transform:rotate(var(--start,0deg)); }
+    to  { transform:rotate(calc(var(--start,0deg) + 360deg)); }
+  }
+  /* радиусы масштабируются вместе с кнопкой */
+  .orbiter[data-tier="basic"]  { --radius: calc(min(58vw, 230px, 40vh) / 2 + 24px); }
+  .orbiter[data-tier="cool"]   { --radius: calc(min(58vw, 230px, 40vh) / 2 + 56px); }
+  .orbiter[data-tier="crystal"]{ --radius: calc(min(58vw, 230px, 40vh) / 2 + 88px); }
+
+  .orb-lunge{
+    position:absolute;left:0;top:0;width:0;height:0;
+  }
+  .orbiter.tapping .orb-lunge{
+    animation:orb-lunge .38s cubic-bezier(.3,.7,.5,1);
+  }
+  @keyframes orb-lunge{
+    0%  { transform:translateX(0); }
+    35% { transform:translateX(calc(-1 * var(--radius,130px) * 0.28)); }
+    100%{ transform:translateX(0); }
+  }
+
+  .orb{
+    position:absolute;
+    left:var(--radius,130px);top:0;
+    width:16px;height:16px;border-radius:50%;
+    transform:translate(-50%,-50%);
+    pointer-events:none;
+  }
+  .orb.basic{
+    background:radial-gradient(circle at 35% 35%,#ffffff,#c8d4ff 60%,#7c8cff);
+    box-shadow:0 0 10px rgba(200,220,255,.9),0 0 20px rgba(120,150,255,.55);
+  }
+  .orb.cool{
+    width:18px;height:18px;
+    background:radial-gradient(circle at 35% 35%,#fff5c8,#ffcf7a 40%,#ff8a3d);
+    box-shadow:0 0 12px rgba(255,200,100,.95),0 0 26px rgba(255,140,60,.6);
+  }
+  .orb.crystal{
+    width:20px;height:20px;
+    background:conic-gradient(from 0deg,#9ee7ff,#c987ff,#ff5ea8,#9ee7ff);
+    box-shadow:0 0 14px rgba(180,220,255,.95),0 0 30px rgba(180,100,255,.7);
+    animation:crystal-hue 3s linear infinite;
+  }
+  @keyframes crystal-hue{ to{ filter:hue-rotate(360deg); } }
+
+  /* ── Кнопка кристалла ── */
+  .tap-btn{
+    position:relative;z-index:1;
+    width:min(58vw,230px,40vh);height:min(58vw,230px,40vh);
+    border-radius:50%;border:none;
+    background:radial-gradient(circle at 35% 28%,#b8f0ff 0%,#4aa8ff 30%,#5b3dde 65%,#2a0a5e 100%);
+    box-shadow:
+      0 0 70px rgba(100,180,255,.55),
+      0 0 140px rgba(140,80,255,.35),
+      0 0 0 3px rgba(150,220,255,.18),
+      inset 0 -12px 32px rgba(0,0,0,.45),
+      inset 0 12px 26px rgba(255,255,255,.3);
+    cursor:pointer;display:grid;place-items:center;
+    transition:transform .07s ease,box-shadow .2s;
+    touch-action:manipulation;
+  }
+  .tap-btn:active{transform:scale(.92)}
+  .tap-btn.combo-active{
+    box-shadow:
+      0 0 70px rgba(100,180,255,.7),
+      0 0 140px rgba(140,80,255,.5),
+      0 0 0 4px rgba(150,220,255,.35),
+      inset 0 -12px 32px rgba(0,0,0,.45),
+      inset 0 12px 26px rgba(255,255,255,.3);
+  }
+  .tap-btn::before{
+    content:"";position:absolute;inset:-12px;border-radius:50%;
+    background:radial-gradient(circle,rgba(100,200,255,.35) 0%,transparent 65%);
+    animation:pulseGlow 2.5s ease-in-out infinite;
+    pointer-events:none;z-index:0;
+  }
+  .tap-btn::after{
+    content:"";position:absolute;inset:14px;border-radius:50%;
+    background:radial-gradient(circle at 50% 18%,rgba(255,255,255,.35),transparent 55%);
+    pointer-events:none;z-index:2;
+  }
+  @keyframes pulseGlow{
+    0%,100%{ opacity:.55; transform:scale(1); }
+    50%    { opacity:1;   transform:scale(1.08); }
+  }
+  .tap-emoji{
+    font-size:min(26vw,105px);line-height:1;
+    animation:bob 3s ease-in-out infinite;
+    filter:
+      drop-shadow(0 4px 14px rgba(100,200,255,.9))
+      drop-shadow(0 0 30px rgba(140,80,255,.7));
+    position:relative;z-index:1;
+  }
+  @keyframes bob{
+    0%,100%{ transform:translateY(0) rotate(-4deg); }
+    50%    { transform:translateY(-7px) rotate(4deg); }
+  }
+
+  /* ── Нижняя панель ── */
+  .bottom{display:flex;flex-direction:column;gap:8px;flex-shrink:0;max-height:46vh;min-height:0}
+
+  .tabs{display:flex;gap:6px;flex-shrink:0}
+  .tabs button{
+    flex:1;padding:10px 0;border-radius:11px;
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.12);
+    color:#b0a5d5;font-weight:800;font-size:.85rem;
+    cursor:pointer;transition:.15s;font-family:inherit;
+  }
+  .tabs button:active{transform:scale(.96)}
+  .tabs button.active{
+    background:linear-gradient(180deg,#9ee7ff,#4aa8ff);
+    color:#0a1a3e;border-color:transparent;
+    box-shadow:0 2px 10px rgba(100,180,255,.4);
+  }
+  .tabs button.prestige-tab.active{
+    background:linear-gradient(180deg,#c987ff,#7b3fc4);
+    color:#fff;box-shadow:0 2px 10px rgba(150,80,255,.4);
+  }
+
+  .panel{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:hidden}
+  .panel[hidden]{display:none}
+
+  .buy-qty{display:flex;gap:6px;flex-shrink:0}
+  .buy-qty button{
+    flex:1;padding:8px 0;border-radius:10px;
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.12);
+    color:#b0a5d5;font-weight:800;font-size:.78rem;
+    cursor:pointer;transition:.15s;font-family:inherit;
+  }
+  .buy-qty button:active{transform:scale(.95)}
+  .buy-qty button.active{
+    background:linear-gradient(180deg,#9ee7ff,#4aa8ff);
+    color:#0a1a3e;border-color:transparent;
+    box-shadow:0 2px 10px rgba(100,180,255,.4);
+  }
+
+  .shop{
+    overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+    flex:1;min-height:0;padding-bottom:4px;
+    scrollbar-width:none;
+  }
+  .shop::-webkit-scrollbar{display:none}
+
+  .upg{
+    display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:15px;
+    background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.028));
+    border:1px solid rgba(255,255,255,.12);
+    color:#fff;text-align:left;cursor:pointer;transition:.14s;font-family:inherit;
+    flex-shrink:0;
+  }
+  .upg:active{transform:scale(.978)}
+  .upg.locked{opacity:.42;filter:grayscale(.7)}
+  .upg.maxed{border-color:rgba(255,200,100,.45);background:linear-gradient(180deg,rgba(255,200,100,.12),rgba(255,200,100,.03))}
+  .upg-icon{font-size:1.4rem;width:32px;text-align:center;flex-shrink:0}
+  .upg-info{flex:1;min-width:0}
+  .upg-name{font-weight:700;font-size:.9rem;display:flex;gap:7px;align-items:center}
+  .lvl{font-size:.64rem;font-weight:800;color:#ffcf7a;background:rgba(255,200,100,.16);
+       padding:1px 6px;border-radius:6px;letter-spacing:.3px}
+  .upg-desc{font-size:.72rem;color:#a99fd0;margin-top:2px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .upg-cost{font-weight:800;font-size:.92rem;color:#7cd6ff;white-space:nowrap;flex-shrink:0}
+  .upg.locked .upg-cost{color:#e06b6b}
+  .upg.maxed .upg-cost{color:#ffcf7a}
+  .upg.prestige .upg-cost{color:#ffcf7a}
+  .upg.prestige .lvl{color:#c987ff;background:rgba(201,135,255,.16)}
+
+  .upg[data-id="coolAuto"]   { border-color:rgba(255,215,110,.3); }
+  .upg[data-id="crystalAuto"]{ border-color:rgba(150,220,255,.35); background:linear-gradient(180deg,rgba(120,200,255,.1),rgba(120,200,255,.03)); }
+
+  /* ── Престиж ── */
+  .prestige-card{
+    padding:12px 14px;border-radius:15px;flex-shrink:0;
+    background:linear-gradient(180deg,rgba(201,135,255,.18),rgba(120,60,200,.08));
+    border:1px solid rgba(201,135,255,.35);
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .pr-title{font-weight:900;font-size:1rem;color:#e5c8ff;display:flex;justify-content:space-between}
+  .pr-title span:last-child{color:#ffcf7a}
+  .pr-bonus{font-size:.8rem;color:#c9bff0;font-weight:700}
+  .pr-preview{font-size:.8rem;color:#9b8fc4;font-weight:600}
+  .pr-preview b{color:#ffcf7a}
+  .prestige-btn{
+    margin-top:2px;padding:11px;border:none;border-radius:11px;
+    background:linear-gradient(180deg,#e5a8ff,#8b4dd6);
+    color:#fff;font-weight:900;font-size:.95rem;letter-spacing:.3px;
+    cursor:pointer;font-family:inherit;transition:.15s;
+    box-shadow:0 4px 18px rgba(150,80,255,.4);
+  }
+  .prestige-btn:active{transform:scale(.97)}
+  .prestige-btn:disabled{
+    background:rgba(255,255,255,.08);color:#665a8a;
+    box-shadow:none;cursor:not-allowed;
+  }
+
+  /* ── Эффекты ── */
+  .fx{position:fixed;inset:0;pointer-events:none;z-index:50}
+  .particle{position:fixed;border-radius:50%;
+    animation:particle .72s cubic-bezier(.2,.7,.4,1) forwards}
+  @keyframes particle{
+    from{transform:translate(-50%,-50%) scale(1);opacity:1}
+    to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(0);opacity:0}
+  }
+  .float{position:fixed;pointer-events:none;font-weight:900;font-size:1.3rem;color:#fff;
+    text-shadow:0 0 14px rgba(120,200,255,.95),0 2px 4px rgba(0,0,0,.4);z-index:51;
+    white-space:nowrap;
+    animation:floatUp .9s cubic-bezier(.2,.7,.4,1) forwards}
+  .float.crit{
+    font-size:1.6rem;color:#ffdd44;
+    text-shadow:0 0 22px rgba(255,60,60,.95),0 0 45px rgba(255,200,0,.7),0 2px 4px rgba(0,0,0,.4);
+  }
+  .float.casino{
+    font-size:1.8rem;color:#ff44aa;
+    text-shadow:0 0 22px rgba(255,60,180,.95),0 0 45px rgba(255,100,255,.7),0 2px 4px rgba(0,0,0,.4);
+  }
+  @keyframes floatUp{
+    0%{transform:translate(-50%,-50%) scale(.5);opacity:0}
+    22%{transform:translate(-50%,-60%) scale(1.15);opacity:1}
+    100%{transform:translate(-50%,-190%) scale(1);opacity:0}
+  }
+
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translate(-50%,18px);
+    background:rgba(22,21,58,.96);border:1px solid rgba(150,220,255,.35);
+    color:#c6e8ff;padding:11px 17px;border-radius:13px;font-size:.84rem;font-weight:700;
+    opacity:0;transition:.3s cubic-bezier(.2,.7,.4,1);pointer-events:none;z-index:100;
+    max-width:88vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<div class="game">
+  <header>
+    <div class="star-badge" id="starBadge" hidden>✨ <span id="starBadgeCount">0</span></div>
+    <div class="tools">
+      <button class="tool" id="soundBtn" title="Звук">🔊</button>
+      <button class="tool" id="resetBtn" title="Сброс">⟲</button>
+    </div>
+    <div class="score" id="score">0</div>
+    <div class="sub" id="sub">&nbsp;</div>
+    <div class="combo-indicator" id="comboDisplay"></div>
+  </header>
+
+  <main>
+    <div class="tap-wrap">
+      <div class="orbiters" id="orbiters"></div>
+      <button class="tap-btn" id="tapBtn" aria-label="Тапать">
+        <span class="tap-emoji">💎</span>
+      </button>
+    </div>
+  </main>
+
+  <section class="bottom">
+    <div class="tabs" id="tabs">
+      <button data-tab="shop" class="active">🛒 Магазин</button>
+      <button data-tab="prestige" class="prestige-tab">✨ Престиж</button>
+    </div>
+
+    <div class="panel" id="panelShop">
+      <div class="buy-qty" id="buyQty">
+        <button data-qty="1" class="active">×1</button>
+        <button data-qty="5">×5</button>
+        <button data-qty="25">×25</button>
+        <button data-qty="100">×100</button>
+        <button data-qty="max">MAX</button>
+      </div>
+      <div class="shop" id="shop"></div>
+    </div>
+
+    <div class="panel" id="panelPrestige" hidden>
+      <div class="prestige-card">
+        <div class="pr-title">
+          <span>✨ Звёзды</span>
+          <span id="prStars">0</span>
+        </div>
+        <div class="pr-bonus" id="prBonus">Множитель: ×1.00</div>
+        <div class="pr-preview" id="prPreview">Нужно ещё очков для первой звезды</div>
+        <button class="prestige-btn" id="prestigeBtn">Совершить престиж</button>
+      </div>
+      <div class="shop" id="prestShop"></div>
+    </div>
+  </section>
+</div>
+
+<div class="fx" id="fx"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const SAVE_KEY = "tapgame_v4";
+  const UNITS = ["","K","M","B","T","Qa","Qi","Sx","Sp","Oc","No","Dc","Ud","Dd","Td"];
+
+  /* ══════════ СОСТОЯНИЕ ══════════ */
+  const S = {
+    points: 0,
+    tap: 0, auto: 0, mult: 0, crit: 0, critDmg: 0, combo: 0, luck: 0, offline: 0,
+    coolAuto: 0, crystalAuto: 0, casino: 0, pet: 0, trophy: 0,
+    totalTaps: 0, time: Date.now(),
+    stars: 0, totalEarned: 0, runEarned: 0,
+    pStart: 0, pAuto: 0, pTap: 0, pCrit: 0,
+    soundOn: true, buyAmount: 1,
+  };
+
+  let combo = 0;
+  let lastTapAt = 0;
+  let isResetting = false;
+
+  const $ = id => document.getElementById(id);
+  const scoreEl = $("score"), subEl = $("sub"), comboEl = $("comboDisplay"),
+        shopEl = $("shop"), buyQtyEl = $("buyQty"),
+        tabsEl = $("tabs"), panelShop = $("panelShop"), panelPrestige = $("panelPrestige"),
+        prStars = $("prStars"), prBonus = $("prBonus"), prPreview = $("prPreview"),
+        prestigeBtn = $("prestigeBtn"), prestShopEl = $("prestShop"),
+        starBadge = $("starBadge"), starBadgeCount = $("starBadgeCount"),
+        fx = $("fx"), toastEl = $("toast"), tapBtn = $("tapBtn"),
+        orbitersEl = $("orbiters");
+
+  /* ══════════ ФОРМАТ ══════════ */
+  function fmt(n){
+    if(!isFinite(n)) return "∞";
+    if(n < 0) return "-" + fmt(-n);
+    if(n < 1000){
+      if(n === Math.round(n)) return n.toString();
+      return n.toFixed(n < 1 ? 2 : 1);
+    }
+    let i = 0;
+    while(n >= 999.995 && i < UNITS.length - 1){ n /= 1000; i++; }
+    return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + UNITS[i];
+  }
+
+  /* ══════════ ХАРАКТЕРИСТИКИ ══════════ */
+  const starMult   = () => 1 + S.stars * 0.1;
+  const petMult    = () => 1 + S.pet * 0.05;
+  const trophyMult = () => 1 + S.trophy * 0.2;
+
+  const getMult  = () => Math.pow(1.5, S.mult) * starMult() * petMult() * trophyMult();
+  const baseTap  = () => (1 + S.tap) * getMult();
+  const autoRate = () =>
+    (S.auto * 0.5 + S.coolAuto * 3 + S.crystalAuto * 15) * getMult();
+
+  const maxCombo  = () => 5 * S.combo;
+  const comboMult = c => 1 + Math.max(0, Math.min(c, maxCombo()) - 1) * 0.01;
+  const critChance   = () => S.crit / 100;
+  const critMult     = () => 2 + 0.5 * S.critDmg;
+  const luckChance   = () => S.luck / 100;
+  const casinoChance = () => S.casino * 0.3 / 100;
+
+  /* ══════════ АПГРЕЙДЫ ══════════ */
+  const UPG = [
+    { id:"tap", icon:"👆", name:"Сила пальца", baseCost:10, growth:1.15,
+      label:"Тап", value:l => 1 + l, fmt:v => "+" + fmt(v) },
+    { id:"auto", icon:"🤖", name:"Авто-тап", baseCost:50, growth:1.18,
+      label:"Авто", value:l => l * 0.5, fmt:v => fmt(v) + "/сек" },
+    { id:"coolAuto", icon:"⚡", name:"Крутой авто-кликер", baseCost:2500, growth:1.35,
+      label:"Крутой", value:l => l * 3, fmt:v => fmt(v) + "/сек" },
+    { id:"crystalAuto", icon:"💠", name:"Кристальный авто-кликер", baseCost:50000, growth:1.4,
+      label:"Кристалл.", value:l => l * 15, fmt:v => fmt(v) + "/сек" },
+    { id:"mult", icon:"🔥", name:"Множитель", baseCost:1000, growth:3.5, max:20,
+      label:"Всё", value:l => Math.pow(1.5, l), fmt:v => "×" + fmt(v) },
+    { id:"crit", icon:"💥", name:"Крит шанс", baseCost:100, growth:1.35, max:50,
+      label:"Крит", value:l => l, fmt:v => v + "%" },
+    { id:"critDmg", icon:"🎯", name:"Крит урон", baseCost:300, growth:1.5, max:20,
+      label:"Крит урон", value:l => 2 + 0.5 * l, fmt:v => "×" + fmt(v) },
+    { id:"combo", icon:"🔗", name:"Комбо", baseCost:500, growth:1.4, max:50,
+      label:"Макс. комбо", value:l => 1 + 0.05 * l, fmt:v => "×" + v.toFixed(2) },
+    { id:"luck", icon:"🍀", name:"Удача", baseCost:2000, growth:1.6, max:50,
+      label:"Шанс ×10", value:l => l, fmt:v => v + "%" },
+    { id:"casino", icon:"🎰", name:"Казино-тап", baseCost:10000, growth:1.7, max:20,
+      label:"Шанс ×100", value:l => l * 0.3, fmt:v => v.toFixed(1) + "%" },
+    { id:"pet", icon:"🐾", name:"Питомец", baseCost:20000, growth:1.55, max:25,
+      label:"Бонус к доходу", value:l => l * 5, fmt:v => "+" + v + "%" },
+    { id:"trophy", icon:"🏆", name:"Трофей", baseCost:200000, growth:2.2, max:15,
+      label:"Бонус к доходу", value:l => l * 20, fmt:v => "+" + v + "%" },
+    { id:"offline", icon:"🌙", name:"Оффлайн", baseCost:5000, growth:1.8, max:10,
+      label:"Оффлайн", value:l => l, fmt:v => `${8 + v*2}ч · ×${(1 + v*0.15).toFixed(2)}` },
+  ];
+
+  const PREST = [
+    { id:"pStart", icon:"💰", name:"Стартовый капитал",
+      desc: l => l === 0 ? "Нет бонуса" : `${fmt(500*l*l)} очков при старте`,
+      cost: l => Math.floor(2 * Math.pow(1.6, l)), max: 15 },
+    { id:"pAuto", icon:"🤖", name:"Авто-старт",
+      desc: l => l === 0 ? "Нет бонуса" : `Авто-тап Lv.${l*2} при старте`,
+      cost: l => Math.floor(3 * Math.pow(1.5, l)), max: 10 },
+    { id:"pTap", icon:"👆", name:"Наследие пальца",
+      desc: l => l === 0 ? "Нет бонуса" : `Сила пальца Lv.${l*5} при старте`,
+      cost: l => Math.floor(2 * Math.pow(1.5, l)), max: 10 },
+    { id:"pCrit", icon:"💥", name:"Крит-наследие",
+      desc: l => l === 0 ? "Нет бонуса" : `+${l*3}% крита при старте`,
+      cost: l => Math.floor(4 * Math.pow(1.6, l)), max: 10 },
+  ];
+
+  const UNLOCK_HINTS = {
+    combo:      "🔗 Комбо! Тапай без пауз для бонуса",
+    crit:       "💥 Критические тапы активированы!",
+    luck:       "🍀 Шанс дропа ×10 активирован!",
+    mult:       "🔥 Глобальный множитель активен!",
+    coolAuto:   "⚡ Крутой авто-кликер включён!",
+    crystalAuto:"💠 Кристальный авто-кликер работает!",
+    casino:     "🎰 Казино открыто — шанс ×100!",
+    pet:        "🐾 Питомец приносит бонус к доходу!",
+    trophy:     "🏆 Трофей усиливает весь доход!",
+  };
+
+  /* ══════════ СТРОКИ МАГАЗИНА ══════════ */
+  function makeRow(u, onClick, extraClass = ""){
+    const el = document.createElement("button");
+    el.className = "upg " + extraClass;
+    el.dataset.id = u.id;
+    el.innerHTML = `
+      <div class="upg-icon">${u.icon}</div>
+      <div class="upg-info">
+        <div class="upg-name">${u.name} <span class="lvl">Lv.0</span></div>
+        <div class="upg-desc"></div>
+      </div>
+      <div class="upg-cost"></div>`;
+    el.addEventListener("click", () => onClick(u));
+    return {
+      el,
+      lvl:  el.querySelector(".lvl"),
+      desc: el.querySelector(".upg-desc"),
+      cost: el.querySelector(".upg-cost"),
+    };
+  }
+
+  const rows = {}, prestRows = {};
+  for(const u of UPG){
+    const r = makeRow(u, buy);
+    shopEl.appendChild(r.el);
+    rows[u.id] = r;
+  }
+  for(const u of PREST){
+    const r = makeRow(u, buyPrest, "prestige");
+    prestShopEl.appendChild(r.el);
+    prestRows[u.id] = r;
+  }
+
+  /* ══════════ МАТЕМАТИКА ПОКУПОК ══════════ */
+  const costAt = (u, l) => Math.floor(u.baseCost * Math.pow(u.growth, l));
+  function costForN(u, l, n){
+    let total = 0;
+    for(let i = 0; i < n; i++) total += costAt(u, l + i);
+    return total;
+  }
+
+  function computePurchase(u){
+    const l = S[u.id];
+    if(u.max && l >= u.max) return { n:0, cost:0, maxed:true, canAfford:false };
+
+    if(S.buyAmount === "max"){
+      const cap = u.max ? u.max - l : 500;
+      let n = 0, total = 0;
+      while(n < cap){
+        const next = costAt(u, l + n);
+        if(!isFinite(next) || total + next > S.points) break;
+        total += next;
+        n++;
+      }
+      return { n, cost: total, maxed:false, canAfford: n > 0 };
+    }
+
+    const n = Math.min(S.buyAmount, u.max ? u.max - l : S.buyAmount);
+    const cost = costForN(u, l, n);
+    return { n, cost, maxed:false, canAfford: S.points >= cost };
+  }
+
+  function buy(u){
+    if(!isFinite(S.points) || !isFinite(S[u.id])) return;
+    const p = computePurchase(u);
+    if(p.maxed || !p.canAfford || p.n === 0){
+      beep(160, .08, "square", .03);
+      return;
+    }
+    const wasZero = S[u.id] === 0;
+    S.points -= p.cost;
+    S[u.id] += p.n;
+    if(wasZero && UNLOCK_HINTS[u.id]) toast(UNLOCK_HINTS[u.id]);
+    updateScore(); updateShop();
+    beep(520, .07, "triangle", .05);
+    setTimeout(() => beep(780, .09, "triangle", .045), 55);
+    if(navigator.vibrate) navigator.vibrate(15);
+  }
+
+  function buyPrest(u){
+    const l = S[u.id];
+    if(l >= u.max) return;
+    const c = u.cost(l);
+    if(S.stars < c){ beep(160, .08, "square", .03); return; }
+    S.stars -= c;
+    S[u.id] = l + 1;
+    save(); updatePrestige(); updateScore();
+    beep(800, .1, "triangle", .05);
+    toast(`${u.icon} ${u.name} Lv.${l + 1}`);
+    if(navigator.vibrate) navigator.vibrate(15);
+  }
+
+  /* ══════════ ПРЕСТИЖ ══════════ */
+  const starsGain = () => Math.floor(Math.sqrt(S.runEarned / 10000));
+
+  function doPrestige(){
+    const gain = starsGain();
+    if(gain < 1) return;
+    if(!confirm(`Престиж даст ${gain} ✨ и сбросит прогресс (кроме звёзд и престиж-апгрейдов). Продолжить?`)) return;
+
+    S.stars += gain;
+    S.runEarned = 0;
+    S.points = 0;
+    S.tap = S.pTap * 5;
+    S.auto = S.pAuto * 2;
+    S.crit = S.pCrit * 3;
+    S.mult = 0; S.critDmg = 0; S.combo = 0; S.luck = 0;
+    S.coolAuto = 0; S.crystalAuto = 0; S.casino = 0; S.pet = 0; S.trophy = 0;
+    combo = 0; lastTapAt = 0;
+
+    if(S.pStart > 0) S.points = 500 * S.pStart * S.pStart;
+
+    save();
+    updateScore(); updateShop(); updatePrestige();
+    toast(`✨ Престиж! +${gain} звёзд`);
+    beep(600, .1, "triangle", .06);
+    setTimeout(() => beep(900, .15, "triangle", .06), 90);
+    setTimeout(() => beep(1200, .2, "triangle", .05), 200);
+    if(navigator.vibrate) navigator.vibrate([30, 50, 30]);
+
+    switchTab("shop");
+  }
+
+  /* ══════════ АВТО-КЛИКЕРЫ (орбитеры) ══════════ */
+  const orbs = [];
+
+  const ORB_CONFIG = {
+    auto:        { tier: "basic",   dur: 10, interval: 1100 },
+    coolAuto:    { tier: "cool",    dur: 8,  interval: 750  },
+    crystalAuto: { tier: "crystal", dur: 6,  interval: 500  },
+  };
+
+  function orbCount(id, lvl){
+    if(lvl <= 0) return 0;
+    const threshold = id === "auto" ? 20 : id === "coolAuto" ? 15 : 10;
+    return Math.min(3, Math.ceil(lvl / threshold));
+  }
+
+  let orbFingerprint = "";
+  function rebuildOrbs(){
+    const fp = ["auto","coolAuto","crystalAuto"].map(id => orbCount(id, S[id])).join("|");
+    if(fp === orbFingerprint) return;
+    orbFingerprint = fp;
+
+    orbitersEl.innerHTML = "";
+    orbs.length = 0;
+
+    const tiers = ["auto","coolAuto","crystalAuto"];
+    tiers.forEach((id, tierIdx) => {
+      const cfg = ORB_CONFIG[id];
+      const count = orbCount(id, S[id]);
+      for(let i = 0; i < count; i++){
+        const el = document.createElement("div");
+        el.className = "orbiter";
+        el.dataset.tier = cfg.tier;
+        el.style.setProperty("--dur", cfg.dur + "s");
+        const startAngle = (i / count) * 360 + tierIdx * 120;
+        el.style.setProperty("--start", startAngle + "deg");
+        if(tierIdx % 2 === 1) el.style.animationDirection = "reverse";
+        el.innerHTML = `<div class="orb-lunge"><div class="orb ${cfg.tier}"></div></div>`;
+        orbitersEl.appendChild(el);
+
+        orbs.push({
+          el: el.querySelector(".orb"),
+          wrapper: el,
+          tier: cfg.tier,
+          interval: cfg.interval + (Math.random() - .5) * 150,
+          lastTap: performance.now() - Math.random() * 800,
+        });
+      }
+    });
+  }
+
+  function fireOrbTap(o){
+    const r = o.el.getBoundingClientRect();
+    if(!r.width) return;
+
+    o.wrapper.classList.add("tapping");
+    setTimeout(() => o.wrapper.classList.remove("tapping"), 400);
+
+    setTimeout(() => {
+      const r2 = o.el.getBoundingClientRect();
+      if(!r2.width) return;
+      const cx = r2.left + r2.width / 2;
+      const cy = r2.top + r2.height / 2;
+      const colors = o.tier === "crystal" ? ["#9ee7ff","#c987ff","#ff5ea8"]
+                   : o.tier === "cool"    ? ["#ffcf7a","#ffa040","#ffe080"]
+                   : ["#ffffff","#dde4ff","#aab8ff"];
+      for(let i = 0; i < 4; i++){
+        const p = document.createElement("div");
+        p.className = "particle";
+        const a = Math.random() * Math.PI * 2;
+        const d = 12 + Math.random() * 22;
+        p.style.setProperty("--dx", Math.cos(a) * d + "px");
+        p.style.setProperty("--dy", Math.sin(a) * d + "px");
+        p.style.left = cx + "px";
+        p.style.top = cy + "px";
+        p.style.background = colors[i % colors.length];
+        p.style.width = p.style.height = "4px";
+        fx.appendChild(p);
+        setTimeout(() => p.remove(), 760);
+      }
+    }, 110);
+  }
+
+  function tickOrbs(now){
+    for(const o of orbs){
+      if(now - o.lastTap >= o.interval){
+        o.lastTap = now;
+        fireOrbTap(o);
+      }
+    }
+  }
+
+  /* ══════════ UI ══════════ */
+  let cachedScore = "", cachedSub = "";
+
+  function updateScore(){
+    if(!isFinite(S.points)) S.points = 0;
+
+    const scoreStr = fmt(S.points);
+    if(scoreStr !== cachedScore){
+      scoreEl.textContent = scoreStr;
+      cachedScore = scoreStr;
+    }
+
+    const perTap = baseTap() * comboMult(combo);
+    const subStr = `+${fmt(perTap)} за тап · ${fmt(autoRate())}/сек`;
+    if(subStr !== cachedSub){
+      subEl.textContent = subStr;
+      cachedSub = subStr;
+    }
+
+    const hasCombo = combo > 1 && maxCombo() > 0;
+    if(hasCombo){
+      comboEl.textContent = `🔥 ${Math.min(combo, maxCombo())}/${maxCombo()} · ×${fmt(comboMult(combo))}`;
+      comboEl.classList.add("show");
+    } else {
+      comboEl.classList.remove("show");
+    }
+    tapBtn.classList.toggle("combo-active", combo > 5 && maxCombo() > 0);
+  }
+
+  function updateShop(){
+    for(const u of UPG){
+      const r = rows[u.id], l = S[u.id], p = computePurchase(u);
+      r.lvl.textContent = "Lv." + l;
+
+      if(p.maxed){
+        r.el.classList.add("maxed");
+        r.el.classList.remove("locked");
+        r.desc.textContent = `${u.label}: ${u.fmt(u.value(l))}`;
+        r.cost.textContent = "MAX";
+        continue;
+      }
+      r.el.classList.remove("maxed");
+      r.el.classList.toggle("locked", !p.canAfford);
+
+      const cur = u.fmt(u.value(l));
+      if(p.n > 0){
+        const after = u.fmt(u.value(l + p.n));
+        r.desc.textContent = cur !== after ? `${u.label}: ${cur} → ${after}` : `${u.label}: ${cur}`;
+        r.cost.textContent = fmt(p.cost);
+      } else {
+        r.desc.textContent = `${u.label}: ${cur}`;
+        r.cost.textContent = fmt(costAt(u, l));
+      }
+    }
+    rebuildOrbs();
+  }
+
+  function updatePrestige(){
+    prStars.textContent = fmt(S.stars);
+    prBonus.textContent = `Множитель: ×${fmt(starMult())}`;
+
+    const gain = starsGain();
+    const canPrestige = gain >= 1;
+    prestigeBtn.disabled = !canPrestige;
+
+    if(canPrestige){
+      prPreview.innerHTML = `При престиже: <b>+${gain} ✨</b> (всего ${S.stars + gain})`;
+    } else {
+      const left = Math.max(0, 10000 - S.runEarned);
+      prPreview.innerHTML = `До первой звезды: <b>${fmt(left)}</b> очков`;
+    }
+
+    starBadge.hidden = S.stars <= 0;
+    starBadgeCount.textContent = fmt(S.stars);
+
+    for(const u of PREST){
+      const r = prestRows[u.id], l = S[u.id];
+      r.lvl.textContent = "Lv." + l;
+      r.desc.textContent = u.desc(l);
+      const maxed = l >= u.max;
+      if(maxed){
+        r.el.classList.add("maxed");
+        r.el.classList.remove("locked");
+        r.cost.textContent = "MAX";
+      } else {
+        const c = u.cost(l);
+        r.el.classList.remove("maxed");
+        r.el.classList.toggle("locked", S.stars < c);
+        r.cost.textContent = c + "✨";
+      }
+    }
+  }
+
+  function switchTab(name){
+    const isShop = name === "shop";
+    panelShop.hidden = !isShop;
+    panelPrestige.hidden = isShop;
+    for(const b of tabsEl.querySelectorAll("button")){
+      b.classList.toggle("active", b.dataset.tab === name);
+    }
+    if(isShop) updateShop(); else updatePrestige();
+  }
+
+  /* ══════════ ЗВУК ══════════ */
+  let actx = null;
+  function beep(freq, dur, type = "sine", vol = .04){
+    if(!S.soundOn) return;
+    try{
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if(actx.state === "suspended") actx.resume();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, actx.currentTime);
+      g.gain.setValueAtTime(vol, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + dur);
+      o.connect(g).connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + dur);
+    }catch(e){}
+  }
+
+  /* ══════════ ЭФФЕКТЫ ══════════ */
+  const COLORS      = ["#9ee7ff","#4aa8ff","#c987ff","#ff5ea8","#7cd6ff"];
+  const CRIT_COLORS = ["#ff3030","#ff8800","#ffdd00","#ff0066"];
+  const CASINO_COLORS = ["#ff44aa","#ffdd00","#c987ff","#ff8800","#44ffcc"];
+
+  function spawnParticles(x, y, kind){
+    const colors = kind === "casino" ? CASINO_COLORS : (kind === "crit" ? CRIT_COLORS : COLORS);
+    const count = kind ? 16 : 8;
+    for(let i = 0; i < count; i++){
+      const p = document.createElement("div");
+      p.className = "particle";
+      const a = Math.random() * Math.PI * 2;
+      const d = 35 + Math.random() * 80;
+      p.style.setProperty("--dx", Math.cos(a) * d + "px");
+      p.style.setProperty("--dy", Math.sin(a) * d + "px");
+      p.style.left = x + "px";
+      p.style.top = y + "px";
+      p.style.background = colors[i % colors.length];
+      p.style.width = p.style.height = (5 + Math.random() * 7) + "px";
+      fx.appendChild(p);
+      setTimeout(() => p.remove(), 760);
+    }
+  }
+
+  function spawnFloat(x, y, text, kind){
+    const el = document.createElement("div");
+    el.className = "float" + (kind === "crit" ? " crit" : kind === "casino" ? " casino" : "");
+    el.textContent = text;
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    fx.appendChild(el);
+    setTimeout(() => el.remove(), 920);
+  }
+
+  let toastTimer;
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+  }
+
+  /* ══════════ НАЧИСЛЕНИЕ ══════════ */
+  function earn(amount){
+    if(!isFinite(amount) || amount <= 0) return;
+    S.points += amount;
+    S.totalEarned += amount;
+    S.runEarned += amount;
+  }
+
+  /* ══════════ ТАП ══════════ */
+  function onTap(x, y){
+    const now = Date.now();
+    if(now - lastTapAt > 2000) combo = 0;
+    combo++;
+    lastTapAt = now;
+
+    let val = baseTap() * comboMult(combo);
+    let isCrit = false, isLucky = false, isCasino = false;
+
+    if(Math.random() < critChance()){ val *= critMult(); isCrit = true; }
+    if(Math.random() < luckChance()){ val *= 10; isLucky = true; }
+    if(Math.random() < casinoChance()){ val *= 100; isCasino = true; }
+
+    earn(val);
+    S.totalTaps++;
+
+    let text = "+" + fmt(val);
+    let kind = null;
+    if(isCasino)               { text = "🎰 +" + fmt(val); kind = "casino"; }
+    else if(isCrit && isLucky) { text = "💥🍀 +" + fmt(val); kind = "crit"; }
+    else if(isCrit)            { text = "💥 +" + fmt(val); kind = "crit"; }
+    else if(isLucky)           { text = "🍀 +" + fmt(val); kind = "crit"; }
+
+    spawnFloat(x, y, text, kind);
+    spawnParticles(x, y, kind);
+    beep(isCasino ? 1400 : isCrit ? 900 : 620 + Math.random() * 160, .055, "triangle", .035);
+    if(navigator.vibrate) navigator.vibrate(isCasino ? 40 : isCrit ? 20 : 8);
+
+    updateScore(); updateShop();
+  }
+
+  tapBtn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    onTap(e.clientX, e.clientY);
+  });
+  tapBtn.addEventListener("click", e => {
+    if(e.detail === 0){
+      const r = tapBtn.getBoundingClientRect();
+      onTap(r.left + r.width / 2, r.top + r.height / 2);
+    }
+  });
+
+  /* ══════════ ПЕРЕКЛЮЧАТЕЛИ ══════════ */
+  tabsEl.addEventListener("click", e => {
+    const btn = e.target.closest("button[data-tab]");
+    if(!btn) return;
+    switchTab(btn.dataset.tab);
+    beep(400, .04, "sine", .02);
+  });
+
+  buyQtyEl.addEventListener("click", e => {
+    const btn = e.target.closest("button[data-qty]");
+    if(!btn) return;
+    S.buyAmount = btn.dataset.qty === "max" ? "max" : parseInt(btn.dataset.qty, 10);
+    for(const b of buyQtyEl.querySelectorAll("button")){
+      b.classList.toggle("active", b === btn);
+    }
+    updateShop();
+    beep(400, .04, "sine", .02);
+  });
+
+  prestigeBtn.addEventListener("click", doPrestige);
+
+  /* ══════════ ИГРОВОЙ ЦИКЛ ══════════ */
+  let lastTick = performance.now();
+  let shopTimer = 0;
+
+  function loop(now){
+    const dt = Math.min((now - lastTick) / 1000, 1);
+    lastTick = now;
+
+    const r = autoRate();
+    if(r > 0) earn(r * dt);
+
+    if(combo > 0 && Date.now() - lastTapAt > 2000) combo = 0;
+
+    updateScore();
+    tickOrbs(now);
+
+    shopTimer += dt;
+    if(shopTimer > .2){
+      shopTimer = 0;
+      updateShop();
+      if(!panelPrestige.hidden) updatePrestige();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ══════════ СОХРАНЕНИЕ ══════════ */
+  function save(){
+    if(isResetting) return;
+    S.time = Date.now();
+    try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){}
+  }
+
+  const NUMERIC = [
+    "points","tap","auto","mult","crit","critDmg","combo","luck","offline",
+    "coolAuto","crystalAuto","casino","pet","trophy",
+    "stars","totalEarned","runEarned","pStart","pAuto","pTap","pCrit","totalTaps"
+  ];
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(SAVE_KEY);
+      if(!raw) return;
+      const data = JSON.parse(raw);
+      for(const k in S) if(k in data) S[k] = data[k];
+      for(const k of NUMERIC) S[k] = Number(S[k]) || 0;
+      if(S.buyAmount !== "max") S.buyAmount = Number(S.buyAmount) || 1;
+      S.soundOn = data.soundOn !== false;
+
+      const offlineEff = 1 + 0.15 * S.offline;
+      const offlineCap = (8 + 2 * S.offline) * 3600;
+      const dt = Math.min((Date.now() - (S.time || Date.now())) / 1000, offlineCap);
+      const gain = autoRate() * dt * offlineEff;
+      if(dt > 45 && gain > 1){
+        earn(gain);
+        setTimeout(() => toast(`Пока тебя не было: +${fmt(gain)} 💎`), 500);
+      }
+    }catch(e){}
+  }
+
+  setInterval(save, 3000);
+  window.addEventListener("pagehide", save);
+
+  document.addEventListener("visibilitychange", () => {
+    if(document.hidden){ save(); return; }
+    const elapsed = (performance.now() - lastTick) / 1000;
+    if(elapsed > 1){
+      const offlineEff = 1 + 0.15 * S.offline;
+      const offlineCap = (8 + 2 * S.offline) * 3600;
+      const gain = autoRate() * Math.min(elapsed, offlineCap) * offlineEff;
+      if(gain > 1){
+        earn(gain);
+        toast(`+${fmt(gain)} 💎 пока тебя не было`);
+      }
+    }
+    lastTick = performance.now();
+    updateScore(); updateShop();
+    if(!panelPrestige.hidden) updatePrestige();
+  });
+
+  /* ══════════ КНОПКИ ХЕДЕРА ══════════ */
+  const soundBtn = $("soundBtn");
+  soundBtn.addEventListener("click", () => {
+    S.soundOn = !S.soundOn;
+    soundBtn.textContent = S.soundOn ? "🔊" : "🔇";
+    soundBtn.classList.toggle("off", !S.soundOn);
+    if(S.soundOn) beep(700, .07, "triangle", .05);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    if(confirm("Сбросить ВЕСЬ прогресс, включая звёзды и престиж-апгрейды?")){
+      isResetting = true;
+      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+      location.reload();
+    }
+  });
+
+  /* ══════════ СТАРТ ══════════ */
+  load();
+
+  soundBtn.textContent = S.soundOn ? "🔊" : "🔇";
+  soundBtn.classList.toggle("off", !S.soundOn);
+  for(const b of buyQtyEl.querySelectorAll("button")){
+    const q = b.dataset.qty;
+    const match = (q === "max" && S.buyAmount === "max") ||
+                  (q !== "max" && S.buyAmount === parseInt(q, 10));
+    b.classList.toggle("active", match);
+  }
+
+  updateScore();
+  updateShop();
+  updatePrestige();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+            </html>
